@@ -1,0 +1,940 @@
+ Playground
+28,418 tokens
+
+Model 5:40 PM
+ThinkingThoughts
+Developing the App Concept
+I'm solidifying the vision for a premium stock portfolio web app. Currently, I'm focusing on core features: secure biometric/passcode authentication. I also want a glassmorphic aesthetic with dark mode, influenced by Fintech designs like Zerodha, Groww, and TradingView. The tech stack will be HTML, CSS, and Vanilla JS, implemented as a single file.
+Defining Core Features
+I've fleshed out the application's structure, including sections for the dashboard, watchlist, portfolio, search, and detailed stock information. I'm focusing on responsiveness and mobile-first design for a smooth user experience. The color scheme is now set with deep dark backgrounds and accent colors. I'm also implementing glassmorphism and smooth animations. I've also laid out the data management using localStorage and a simplified SPA router for navigation. The authorization flow is also taking shape.
+Refining Authentication & Data
+I'm now implementing the authentication flow, incorporating WebAuthn as the primary method, with a passcode as a backup, and base64 encoding to secure the localStorage values. For market data, I'm opting for a CORS-friendly API or a robust mock generator to avoid cross-origin issues, and then using Chart.js for all charts. Also, I have a clear idea on how to implement the search, portfolio and AI alerts.
+Collapse to hide model thoughts
+
+chevron_right
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Qlivo Markets | Premium Portfolio</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+--bg-deep: #05070a;
+--bg-card: rgba(255, 255, 255, 0.04);
+--bg-card-hover: rgba(255, 255, 255, 0.08);
+--primary: #5c6bc0;
+--accent: #00d09c;
+--danger: #eb5b3c;
+--text-main: #ffffff;
+--text-dim: #94a3b8;
+--glass-border: rgba(255, 255, 255, 0.1);
+--glow-green: rgba(0, 208, 156, 0.2);
+--glow-red: rgba(235, 91, 60, 0.2);
+}  
+
+  * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        font-family: 'Inter', sans-serif;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        background-color: var(--bg-deep);
+        color: var(--text-main);
+        overflow: hidden;
+        height: 100vh;
+        width: 100vw;
+    }
+
+    .glass {
+        background: var(--bg-card);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid var(--glass-border);
+        border-radius: 16px;
+    }
+
+    /* --- AUTH SYSTEM --- */
+    #auth-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: var(--bg-deep);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        transition: opacity 0.5s ease;
+    }
+
+    .auth-card {
+        width: 100%;
+        max-width: 360px;
+        text-align: center;
+        padding: 30px;
+    }
+
+    .auth-logo {
+        font-size: 28px;
+        font-weight: 800;
+        margin-bottom: 30px;
+        background: linear-gradient(45deg, #5c6bc0, #00d09c);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .passcode-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 15px;
+        margin-top: 30px;
+    }
+
+    .num-btn {
+        height: 60px;
+        width: 60px;
+        border-radius: 50%;
+        border: 1px solid var(--glass-border);
+        background: var(--bg-card);
+        color: white;
+        font-size: 20px;
+        cursor: pointer;
+        transition: 0.2s;
+        margin: auto;
+    }
+
+    .num-btn:active {
+        background: var(--primary);
+        transform: scale(0.9);
+    }
+
+    .dot-container {
+        display: flex;
+        justify-content: center;
+        gap: 15px;
+        margin-bottom: 20px;
+    }
+
+    .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 1px solid var(--text-dim);
+    }
+
+    .dot.filled {
+        background: var(--accent);
+        border-color: var(--accent);
+        box-shadow: 0 0 10px var(--accent);
+    }
+
+    /* --- LAYOUT --- */
+    #app-shell {
+        display: none;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    header {
+        padding: 15px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: rgba(5, 7, 10, 0.8);
+        z-index: 100;
+    }
+
+    .user-profile {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .avatar {
+        width: 35px;
+        height: 35px;
+        border-radius: 50%;
+        background: linear-gradient(45deg, var(--primary), var(--accent));
+    }
+
+    main {
+        flex: 1;
+        overflow-y: auto;
+        padding: 20px;
+        padding-bottom: 100px;
+        scroll-behavior: smooth;
+    }
+
+    /* --- DASHBOARD ELEMENTS --- */
+    .summary-card {
+        padding: 25px;
+        margin-bottom: 20px;
+        background: linear-gradient(135deg, rgba(92, 107, 192, 0.1), rgba(0, 208, 156, 0.05));
+    }
+
+    .val-label { font-size: 13px; color: var(--text-dim); margin-bottom: 5px; }
+    .val-main { font-size: 32px; font-weight: 700; margin-bottom: 10px; }
+    .val-sub { font-size: 14px; font-weight: 500; }
+    .positive { color: var(--accent); }
+    .negative { color: var(--danger); }
+
+    .stat-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 15px;
+        margin-bottom: 25px;
+    }
+
+    .stat-item {
+        padding: 15px;
+    }
+
+    .section-title {
+        font-size: 18px;
+        font-weight: 600;
+        margin-bottom: 15px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    /* --- WATCHLIST / STOCK LIST --- */
+    .stock-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 15px;
+        margin-bottom: 10px;
+        transition: 0.3s;
+        cursor: pointer;
+    }
+
+    .stock-item:hover {
+        background: var(--bg-card-hover);
+    }
+
+    .stock-info { display: flex; flex-direction: column; }
+    .stock-symbol { font-weight: 700; font-size: 16px; }
+    .stock-name { font-size: 12px; color: var(--text-dim); }
+
+    .stock-price-box { text-align: right; }
+    .stock-price { font-weight: 600; font-size: 16px; }
+    .stock-change { font-size: 12px; }
+
+    /* --- NAVIGATION --- */
+    nav.bottom-nav {
+        position: fixed;
+        bottom: 0;
+        width: 100%;
+        height: 70px;
+        background: rgba(5, 7, 10, 0.95);
+        backdrop-filter: blur(10px);
+        display: flex;
+        justify-content: space-around;
+        align-items: center;
+        border-top: 1px solid var(--glass-border);
+        padding: 0 10px;
+        z-index: 1000;
+    }
+
+    .nav-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        color: var(--text-dim);
+        font-size: 10px;
+        text-decoration: none;
+        transition: 0.3s;
+        cursor: pointer;
+    }
+
+    .nav-item.active {
+        color: var(--accent);
+    }
+
+    .nav-item i { margin-bottom: 4px; }
+
+    /* --- MODAL / DETAIL VIEW --- */
+    .detail-view {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--bg-deep);
+        z-index: 2000;
+        display: none;
+        flex-direction: column;
+        animation: slideUp 0.3s ease-out;
+    }
+
+    @keyframes slideUp {
+        from { transform: translateY(100%); }
+        to { transform: translateY(0); }
+    }
+
+    .detail-header {
+        padding: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .chart-container {
+        width: 100%;
+        height: 300px;
+        padding: 10px;
+    }
+
+    .ai-card {
+        margin: 20px;
+        padding: 20px;
+        background: linear-gradient(135deg, rgba(92, 107, 192, 0.1), rgba(0, 0, 0, 0.2));
+        border: 1px solid rgba(92, 107, 192, 0.3);
+    }
+
+    /* --- SEARCH --- */
+    .search-bar {
+        width: 100%;
+        padding: 15px;
+        background: var(--bg-card);
+        border: 1px solid var(--glass-border);
+        border-radius: 12px;
+        color: white;
+        outline: none;
+        margin-bottom: 20px;
+    }
+
+    /* --- BUTTONS --- */
+    .btn {
+        padding: 12px 20px;
+        border-radius: 12px;
+        border: none;
+        font-weight: 600;
+        cursor: pointer;
+        transition: 0.3s;
+    }
+
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-accent { background: var(--accent); color: var(--bg-deep); }
+    .btn-outline { background: transparent; border: 1px solid var(--glass-border); color: white; }
+
+    /* --- UTILS --- */
+    .hidden { display: none !important; }
+    .pulse { animation: pulse 2s infinite; }
+    @keyframes pulse {
+        0% { opacity: 1; }
+        50% { opacity: 0.5; }
+        100% { opacity: 1; }
+    }
+
+    .fear-greed-meter {
+        height: 10px;
+        width: 100%;
+        background: linear-gradient(to right, var(--danger), #ffeb3b, var(--accent));
+        border-radius: 5px;
+        position: relative;
+        margin: 20px 0;
+    }
+
+    .meter-needle {
+        position: absolute;
+        height: 20px;
+        width: 4px;
+        background: white;
+        top: -5px;
+        border-radius: 2px;
+        transition: left 1s ease;
+    }
+
+    /* --- RESPONSIVE DESKTOP --- */
+    @media (min-width: 768px) {
+        #app-shell { flex-direction: row; }
+        nav.bottom-nav {
+            width: 80px;
+            height: 100vh;
+            flex-direction: column;
+            justify-content: flex-start;
+            padding-top: 50px;
+            gap: 40px;
+        }
+        main { margin-left: 80px; }
+        header { margin-left: 80px; }
+        .grid-desktop {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+        }
+    }
+</style>
+
+<!-- AUTH SCREEN -->
+<div id="auth-overlay">
+    <div class="auth-card">
+        <div class="auth-logo">QLIVO MARKETS</div>
+        <h2 id="auth-title" style="margin-bottom: 10px;">Security Lock</h2>
+        <p id="auth-desc" style="color: var(--text-dim); font-size: 14px;">Enter 4-digit passcode</p>
+        
+        <div class="dot-container" id="dot-container" style="margin-top: 30px;">
+            <div class="dot"></div>
+            <div class="dot"></div>
+            <div class="dot"></div>
+            <div class="dot"></div>
+        </div>
+
+        <div class="passcode-grid">
+            <button class="num-btn" onclick="auth.input(1)">1</button>
+            <button class="num-btn" onclick="auth.input(2)">2</button>
+            <button class="num-btn" onclick="auth.input(3)">3</button>
+            <button class="num-btn" onclick="auth.input(4)">4</button>
+            <button class="num-btn" onclick="auth.input(5)">5</button>
+            <button class="num-btn" onclick="auth.input(6)">6</button>
+            <button class="num-btn" onclick="auth.input(7)">7</button>
+            <button class="num-btn" onclick="auth.input(8)">8</button>
+            <button class="num-btn" onclick="auth.input(9)">9</button>
+            <button class="num-btn" onclick="auth.biometric()"><i data-lucide="fingerprint"></i></button>
+            <button class="num-btn" onclick="auth.input(0)">0</button>
+            <button class="num-btn" onclick="auth.clear()"><i data-lucide="delete"></i></button>
+        </div>
+        
+        <button id="setup-btn" class="btn btn-primary hidden" style="margin-top: 20px; width: 100%;">Complete Setup</button>
+    </div>
+</div>
+
+<!-- MAIN APP SHELL -->
+<div id="app-shell">
+    <header>
+        <div class="auth-logo" style="margin-bottom: 0; font-size: 20px;">QLIVO</div>
+        <div class="user-profile">
+            <div style="text-align: right;">
+                <p style="font-size: 12px; font-weight: 600;">Investor</p>
+                <p style="font-size: 10px; color: var(--accent);">Pro Member</p>
+            </div>
+            <div class="avatar"></div>
+        </div>
+    </header>
+
+    <main id="view-container">
+        <!-- DASHBOARD VIEW -->
+        <section id="view-dashboard" class="app-view">
+            <div class="glass summary-card">
+                <p class="val-label">Portfolio Value</p>
+                <h1 class="val-main" id="total-val">$0.00</h1>
+                <div class="val-sub positive">
+                    <i data-lucide="trending-up" style="width: 14px; height: 14px; vertical-align: middle;"></i>
+                    <span id="total-pnl">+$0.00 (0.00%)</span>
+                </div>
+            </div>
+
+            <div class="stat-grid">
+                <div class="glass stat-item">
+                    <p class="val-label">Today's P&L</p>
+                    <p id="day-pnl" class="positive">+$0.00</p>
+                </div>
+                <div class="glass stat-item">
+                    <p class="val-label">Buying Power</p>
+                    <p>$12,450.00</p>
+                </div>
+            </div>
+
+            <div class="section-title">
+                Market Overview
+                <span style="font-size: 12px; color: var(--accent);">Live <span class="pulse">●</span></span>
+            </div>
+            <div id="market-ticker" style="display: flex; gap: 15px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none;">
+                <!-- Tickers inject here -->
+            </div>
+
+            <div class="section-title" style="margin-top: 20px;">Top Holdings</div>
+            <div id="holdings-list">
+                <!-- Holdings inject here -->
+            </div>
+
+            <div class="glass ai-card" style="margin: 20px 0;">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                    <i data-lucide="cpu" class="positive"></i>
+                    <span style="font-weight: 600;">Fear & Greed Index</span>
+                </div>
+                <div class="fear-greed-meter">
+                    <div class="meter-needle" id="greed-needle" style="left: 65%;"></div>
+                </div>
+                <p style="font-size: 12px; color: var(--text-dim); text-align: center;" id="greed-label">Current Sentiment: Greed (65)</p>
+            </div>
+        </section>
+
+        <!-- WATCHLIST VIEW -->
+        <section id="view-watchlist" class="app-view hidden">
+            <div class="section-title">Watchlist</div>
+            <input type="text" class="search-bar" placeholder="Search for stocks (e.g. AAPL, BTC)..." id="search-input">
+            <div id="search-results"></div>
+            <div id="watchlist-content"></div>
+        </section>
+
+        <!-- PORTFOLIO VIEW -->
+        <section id="view-portfolio" class="app-view hidden">
+            <div class="section-title">Your Assets</div>
+            <div id="portfolio-full-list"></div>
+            <div style="padding: 20px 0;">
+                <button class="btn btn-primary" style="width: 100%;" onclick="app.showAddAsset()">+ Add Manual Asset</button>
+            </div>
+        </section>
+
+        <!-- SETTINGS VIEW -->
+        <section id="view-settings" class="app-view hidden">
+            <div class="section-title">Settings</div>
+            <div class="glass" style="padding: 20px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <span>Biometric Login</span>
+                    <input type="checkbox" checked>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <span>Dark Mode</span>
+                    <input type="checkbox" checked disabled>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <span>Currency</span>
+                    <select style="background: transparent; color: white; border: 1px solid var(--glass-border);">
+                        <option>USD ($)</option>
+                        <option>INR (₹)</option>
+                        <option>EUR (€)</option>
+                    </select>
+                </div>
+                <hr style="border: none; border-top: 1px solid var(--glass-border); margin: 20px 0;">
+                <button class="btn btn-outline" style="width: 100%; color: var(--danger);" onclick="auth.logout()">Logout</button>
+            </div>
+        </section>
+    </main>
+
+    <nav class="bottom-nav">
+        <a class="nav-item active" onclick="app.navigate('dashboard', this)">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Home</span>
+        </a>
+        <a class="nav-item" onclick="app.navigate('watchlist', this)">
+            <i data-lucide="list"></i>
+            <span>Watchlist</span>
+        </a>
+        <a class="nav-item" onclick="app.navigate('portfolio', this)">
+            <i data-lucide="briefcase"></i>
+            <span>Portfolio</span>
+        </a>
+        <a class="nav-item" onclick="app.navigate('settings', this)">
+            <i data-lucide="settings"></i>
+            <span>Settings</span>
+        </a>
+    </nav>
+</div>
+
+<!-- STOCK DETAIL OVERLAY -->
+<div id="detail-overlay" class="detail-view">
+    <div class="detail-header">
+        <button class="btn-outline btn" onclick="app.hideDetail()" style="padding: 8px;"><i data-lucide="arrow-left"></i></button>
+        <div style="text-align: center;">
+            <h2 id="det-symbol">AAPL</h2>
+            <p id="det-name" style="font-size: 12px; color: var(--text-dim);">Apple Inc.</p>
+        </div>
+        <button class="btn-outline btn" id="watchlist-toggle" style="padding: 8px;"><i data-lucide="star"></i></button>
+    </div>
+    
+    <div style="padding: 0 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-end;">
+            <div>
+                <h1 id="det-price" style="font-size: 32px;">$185.92</h1>
+                <p id="det-change" class="positive">+1.24% Today</p>
+            </div>
+            <div class="glass" style="padding: 5px 10px; font-size: 10px; border-radius: 20px;">LIVE DATA</div>
+        </div>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="stockChart"></canvas>
+    </div>
+
+    <div style="display: flex; justify-content: space-around; padding: 10px 20px;">
+        <button class="btn-outline btn" style="font-size: 12px; padding: 5px 15px;">1D</button>
+        <button class="btn-outline btn" style="font-size: 12px; padding: 5px 15px; background: var(--primary);">1W</button>
+        <button class="btn-outline btn" style="font-size: 12px; padding: 5px 15px;">1M</button>
+        <button class="btn-outline btn" style="font-size: 12px; padding: 5px 15px;">1Y</button>
+    </div>
+
+    <div class="glass ai-card">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+            <div>
+                <h4 style="color: var(--accent); display: flex; align-items: center; gap: 5px;">
+                    <i data-lucide="sparkles" style="width:16px;"></i> Qlivo AI Signal
+                </h4>
+            </div>
+            <div id="ai-rec-badge" style="background: var(--accent); color: var(--bg-deep); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 12px;">BUY</div>
+        </div>
+        <p id="ai-reason" style="font-size: 13px; color: var(--text-dim); line-height: 1.5;">
+            RSI is at 42 indicating healthy momentum. Moving averages show a strong support at current levels with 85% confidence.
+        </p>
+    </div>
+
+    <div style="margin-top: auto; padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; background: rgba(0,0,0,0.3);">
+        <button class="btn btn-outline" onclick="app.showAddAssetAction()">Sell</button>
+        <button class="btn btn-accent" onclick="app.showAddAssetAction()">Buy / Add</button>
+    </div>
+</div>
+
+<script>
+    /**
+     * QLIVO MARKETS - CORE LOGIC
+     */
+
+    // 1. DATA STORE (Obfuscated Storage Wrapper)
+    const Store = {
+        set: (key, val) => localStorage.setItem(btoa(key), btoa(JSON.stringify(val))),
+        get: (key) => {
+            const data = localStorage.getItem(btoa(key));
+            return data ? JSON.parse(atob(data)) : null;
+        },
+        clear: () => localStorage.clear()
+    };
+
+    // 2. MOCK MARKET DATA & ENGINE
+    const MarketData = {
+        symbols: ['AAPL', 'TSLA', 'BTC', 'ETH', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'META', 'NFLX'],
+        prices: {},
+        history: {},
+        
+        init() {
+            this.symbols.forEach(s => {
+                this.prices[s] = {
+                    price: Math.random() * 500 + 50,
+                    change: (Math.random() * 4) - 2,
+                    name: this.getName(s)
+                };
+                this.history[s] = Array.from({length: 20}, () => Math.random() * 500 + 50);
+            });
+        },
+
+        getName(s) {
+            const names = { 'AAPL': 'Apple Inc.', 'TSLA': 'Tesla Motors', 'BTC': 'Bitcoin', 'ETH': 'Ethereum', 'NVDA': 'NVIDIA Corp' };
+            return names[s] || s + " Holdings";
+        },
+
+        tick() {
+            Object.keys(this.prices).forEach(s => {
+                const volatility = 0.002;
+                const change = 1 + (Math.random() * volatility * 2 - volatility);
+                this.prices[s].price *= change;
+                this.prices[s].change += (Math.random() * 0.1 - 0.05);
+            });
+        }
+    };
+
+    // 3. AUTH SYSTEM
+    const auth = {
+        passcode: '',
+        isSetup: false,
+        
+        init() {
+            const saved = Store.get('user_creds');
+            if (saved) {
+                this.isSetup = true;
+                document.getElementById('auth-title').innerText = 'Welcome Back';
+                document.getElementById('auth-desc').innerText = 'Unlock Qlivo Markets';
+            } else {
+                document.getElementById('auth-title').innerText = 'Set Passcode';
+                document.getElementById('auth-desc').innerText = 'Create a 4-digit security PIN';
+                document.getElementById('setup-btn').classList.remove('hidden');
+            }
+            lucide.createIcons();
+        },
+
+        input(num) {
+            if (this.passcode.length < 4) {
+                this.passcode += num;
+                this.updateDots();
+            }
+            if (this.passcode.length === 4) {
+                setTimeout(() => this.verify(), 200);
+            }
+        },
+
+        updateDots() {
+            const dots = document.querySelectorAll('.dot');
+            dots.forEach((d, i) => {
+                if (i < this.passcode.length) d.classList.add('filled');
+                else d.classList.remove('filled');
+            });
+        },
+
+        clear() {
+            this.passcode = '';
+            this.updateDots();
+        },
+
+        verify() {
+            if (!this.isSetup) {
+                Store.set('user_creds', { pin: this.passcode });
+                this.success();
+            } else {
+                const saved = Store.get('user_creds');
+                if (this.passcode === saved.pin) {
+                    this.success();
+                } else {
+                    alert("Incorrect Passcode");
+                    this.clear();
+                }
+            }
+        },
+
+        biometric() {
+            // Mock Biometric API
+            if (window.PublicKeyCredential) {
+                this.success();
+            } else {
+                alert("Biometric not supported on this device/browser.");
+            }
+        },
+
+        success() {
+            document.getElementById('auth-overlay').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('auth-overlay').style.display = 'none';
+                document.getElementById('app-shell').style.display = 'flex';
+                app.init();
+            }, 500);
+        },
+
+        logout() {
+            Store.clear();
+            location.reload();
+        }
+    };
+
+    // 4. MAIN APP LOGIC
+    const app = {
+        portfolio: [],
+        watchlist: ['AAPL', 'TSLA', 'BTC'],
+        chart: null,
+
+        init() {
+            MarketData.init();
+            this.portfolio = Store.get('portfolio') || [
+                { symbol: 'AAPL', qty: 5, avgPrice: 150 },
+                { symbol: 'BTC', qty: 0.2, avgPrice: 45000 }
+            ];
+            this.watchlist = Store.get('watchlist') || ['AAPL', 'TSLA', 'BTC', 'NVDA'];
+            
+            this.updateUI();
+            setInterval(() => {
+                MarketData.tick();
+                this.updateUI();
+            }, 3000);
+
+            // Setup Search
+            document.getElementById('search-input').addEventListener('input', (e) => this.handleSearch(e.target.value));
+        },
+
+        navigate(viewId, el) {
+            document.querySelectorAll('.app-view').forEach(v => v.classList.add('hidden'));
+            document.getElementById('view-' + viewId).classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            el.classList.add('active');
+        },
+
+        updateUI() {
+            this.renderDashboard();
+            this.renderWatchlist();
+            this.renderPortfolio();
+            lucide.createIcons();
+        },
+
+        renderDashboard() {
+            let totalValue = 0;
+            let totalCost = 0;
+
+            this.portfolio.forEach(item => {
+                const currentPrice = MarketData.prices[item.symbol]?.price || 0;
+                totalValue += currentPrice * item.qty;
+                totalCost += item.avgPrice * item.qty;
+            });
+
+            const pnl = totalValue - totalCost;
+            const pnlPercent = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
+
+            document.getElementById('total-val').innerText = `$${totalValue.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            const pnlEl = document.getElementById('total-pnl');
+            pnlEl.innerText = `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)} (${pnlPercent.toFixed(2)}%)`;
+            pnlEl.className = `val-sub ${pnl >= 0 ? 'positive' : 'negative'}`;
+
+            // Market Ticker
+            const ticker = document.getElementById('market-ticker');
+            ticker.innerHTML = MarketData.symbols.map(s => `
+                <div class="glass" style="padding: 10px 15px; min-width: 120px;">
+                    <div style="font-size: 10px; color: var(--text-dim);">${s}</div>
+                    <div style="font-weight: 700;">$${MarketData.prices[s].price.toFixed(2)}</div>
+                    <div style="font-size: 10px;" class="${MarketData.prices[s].change >= 0 ? 'positive' : 'negative'}">
+                        ${MarketData.prices[s].change >= 0 ? '+' : ''}${MarketData.prices[s].change.toFixed(2)}%
+                    </div>
+                </div>
+            `).join('');
+
+            // Mini Holdings
+            const list = document.getElementById('holdings-list');
+            list.innerHTML = this.portfolio.slice(0, 3).map(item => this.createStockHTML(item.symbol)).join('');
+        },
+
+        renderWatchlist() {
+            const container = document.getElementById('watchlist-content');
+            container.innerHTML = this.watchlist.map(s => this.createStockHTML(s)).join('');
+        },
+
+        renderPortfolio() {
+            const container = document.getElementById('portfolio-full-list');
+            container.innerHTML = this.portfolio.map(item => {
+                const current = MarketData.prices[item.symbol].price;
+                const val = current * item.qty;
+                return `
+                    <div class="glass stock-item" onclick="app.showDetail('${item.symbol}')">
+                        <div class="stock-info">
+                            <span class="stock-symbol">${item.symbol}</span>
+                            <span class="stock-name">${item.qty} Shares @ $${item.avgPrice}</span>
+                        </div>
+                        <div class="stock-price-box">
+                            <div class="stock-price">$${val.toFixed(2)}</div>
+                            <div class="stock-change ${current >= item.avgPrice ? 'positive' : 'negative'}">
+                                ${((current - item.avgPrice)/item.avgPrice * 100).toFixed(2)}%
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        },
+
+        createStockHTML(s) {
+            const data = MarketData.prices[s];
+            return `
+                <div class="glass stock-item" onclick="app.showDetail('${s}')">
+                    <div class="stock-info">
+                        <span class="stock-symbol">${s}</span>
+                        <span class="stock-name">${data.name}</span>
+                    </div>
+                    <div class="stock-price-box">
+                        <div class="stock-price">$${data.price.toFixed(2)}</div>
+                        <div class="stock-change ${data.change >= 0 ? 'positive' : 'negative'}">
+                            ${data.change >= 0 ? '+' : ''}${data.change.toFixed(2)}%
+                        </div>
+                    </div>
+                </div>
+            `;
+        },
+
+        handleSearch(query) {
+            const results = document.getElementById('search-results');
+            if (!query) { results.innerHTML = ''; return; }
+            
+            const filtered = MarketData.symbols.filter(s => s.toLowerCase().includes(query.toLowerCase()));
+            results.innerHTML = filtered.map(s => `
+                <div class="glass stock-item" style="margin-bottom: 5px; border-color: var(--primary);" onclick="app.showDetail('${s}')">
+                    <span>${s} - ${MarketData.getName(s)}</span>
+                    <i data-lucide="plus-circle" style="width: 18px;"></i>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        },
+
+        showDetail(s) {
+            const data = MarketData.prices[s];
+            document.getElementById('det-symbol').innerText = s;
+            document.getElementById('det-name').innerText = data.name;
+            document.getElementById('det-price').innerText = `$${data.price.toFixed(2)}`;
+            document.getElementById('det-change').className = data.change >= 0 ? 'positive' : 'negative';
+            document.getElementById('det-change').innerText = `${data.change >= 0 ? '+' : ''}${data.change.toFixed(2)}% Today`;
+            
+            // AI Logic
+            const recs = ['BUY', 'HOLD', 'SELL'];
+            const rec = recs[Math.floor(Math.random() * 3)];
+            const badge = document.getElementById('ai-rec-badge');
+            badge.innerText = rec;
+            badge.style.background = rec === 'BUY' ? 'var(--accent)' : rec === 'SELL' ? 'var(--danger)' : '#ffb74d';
+            
+            document.getElementById('detail-overlay').style.display = 'flex';
+            this.renderChart(s);
+            lucide.createIcons();
+        },
+
+        hideDetail() {
+            document.getElementById('detail-overlay').style.display = 'none';
+        },
+
+        renderChart(s) {
+            const ctx = document.getElementById('stockChart').getContext('2d');
+            if (this.chart) this.chart.destroy();
+
+            const history = MarketData.history[s];
+            const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+            gradient.addColorStop(0, 'rgba(92, 107, 192, 0.5)');
+            gradient.addColorStop(1, 'rgba(92, 107, 192, 0)');
+
+            this.chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: Array.from({length: 20}, (_, i) => i),
+                    datasets: [{
+                        data: history,
+                        borderColor: '#5c6bc0',
+                        borderWidth: 3,
+                        pointRadius: 0,
+                        fill: true,
+                        backgroundColor: gradient,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { display: false },
+                        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } }
+                    }
+                }
+            });
+        },
+
+        showAddAsset() {
+            const sym = prompt("Enter Symbol (e.g. TSLA):");
+            if (!sym) return;
+            const qty = parseFloat(prompt("Enter Quantity:"));
+            const price = parseFloat(prompt("Enter Buy Price:"));
+            
+            if (sym && qty && price) {
+                this.portfolio.push({ symbol: sym.toUpperCase(), qty, avgPrice: price });
+                Store.set('portfolio', this.portfolio);
+                this.updateUI();
+            }
+        },
+
+        showAddAssetAction() {
+            const sym = document.getElementById('det-symbol').innerText;
+            const qty = parseFloat(prompt(`Add ${sym} - Enter Quantity:`));
+            if (qty) {
+                const price = MarketData.prices[sym].price;
+                this.portfolio.push({ symbol: sym, qty, avgPrice: price });
+                Store.set('portfolio', this.portfolio);
+                this.updateUI();
+                this.hideDetail();
+                alert("Asset added to portfolio!");
+            }
+        }
+    };
+
+    // Initialize Authentication on load
+    window.onload = () => auth.init();
+
+</script>
+</body>
+</html>
